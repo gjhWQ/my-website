@@ -20,13 +20,79 @@
 
     <section>
       <h2>给我留言</h2>
-      <form name="liuyan" method="POST" data-netlify="true">
-        <p><input type="text" name="name" placeholder="你的名字" required></p>
-        <p><textarea name="message" placeholder="想说的话" rows="3" required></textarea></p>
+      <form id="msg-form">
+        <p><input id="msg-name" type="text" placeholder="你的名字" maxlength="20" required></p>
+        <p><textarea id="msg-content" placeholder="想说的话" rows="3" maxlength="200" required></textarea></p>
         <button type="submit">发送</button>
       </form>
+      <p id="msg-tip" style="color:#888;font-size:14px;"></p>
+    </section>
+
+    <section>
+      <h2>大家的留言</h2>
+      <div id="msg-list">加载中…</div>
     </section>
 
   </div>
+
+  <script>
+    // ↓↓↓ 只需要改下面这一行：把引号里换成你的 sb_publishable_ 开头那串 key ↓↓↓
+    const SUPABASE_URL = "https://vzeebsqsvomvjcmbgiwq.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
+
+    const headers = {
+      "apikey": SUPABASE_KEY,
+      "Content-Type": "application/json"
+    };
+    if (SUPABASE_KEY.indexOf("sb_publishable_") !== 0) {
+      headers["Authorization"] = "Bearer " + SUPABASE_KEY;
+    }
+
+    async function loadMessages() {
+      const box = document.getElementById("msg-list");
+      const res = await fetch(SUPABASE_URL + "/rest/v1/messages?select=*&order=created_at.desc&limit=50", { headers: headers });
+      const list = await res.json();
+      box.innerHTML = "";
+      if (!list.length) { box.textContent = "还没有留言，来抢第一个吧～"; return; }
+      list.forEach(function (item) {
+        const p = document.createElement("p");
+        p.style.borderBottom = "1px solid #eee";
+        p.style.paddingBottom = "8px";
+        const strong = document.createElement("strong");
+        strong.textContent = item.name + "：";
+        p.appendChild(strong);
+        p.appendChild(document.createTextNode(item.content));
+        const time = document.createElement("span");
+        time.style.color = "#999";
+        time.style.fontSize = "12px";
+        time.style.marginLeft = "8px";
+        time.textContent = new Date(item.created_at).toLocaleString();
+        p.appendChild(time);
+        box.appendChild(p);
+      });
+    }
+
+    document.getElementById("msg-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const name = document.getElementById("msg-name").value.trim();
+      const content = document.getElementById("msg-content").value.trim();
+      const tip = document.getElementById("msg-tip");
+      if (!name || !content) return;
+      const res = await fetch(SUPABASE_URL + "/rest/v1/messages", {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ name: name, content: content })
+      });
+      if (res.ok) {
+        tip.textContent = "留言成功 ✅";
+        document.getElementById("msg-content").value = "";
+        loadMessages();
+      } else {
+        tip.textContent = "出错了，稍后再试（" + res.status + "）";
+      }
+    });
+
+    loadMessages();
+  </script>
 </body>
 </html>
