@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>给我留言 - 高涛</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page">
+
+    <nav>
+      <a href="index.html">首页</a>
+      <a href="doing.html">我在做的事</a>
+      <a href="skills.html">我的技能</a>
+      <a href="album.html">我的相册</a>
+      <a class="current" href="message.html">给我留言</a>
+      <a href="code.html">我的代码</a>
+    </nav>
+
+    <section>
+      <h2>给我留言</h2>
+      <form name="liuyan" method="POST" data-netlify="true">
+        <p><input type="text" name="name" placeholder="你的名字" required></p>
+        <p><textarea name="message" placeholder="想说的话" rows="3" required></textarea></p>
+        <button type="submit">发送</button>
+      </form>
+    </section>
+
+  </div>
+</body>
+</html>
