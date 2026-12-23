@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>在线代码本 - 高涛</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    #code-input {
+      width: 100%; min-height: 220px; padding: 12px;
+      font-family: Consolas, Monaco, monospace; font-size: 14px; line-height: 1.5;
+      background: #1e293b; color: #e2e8f0;
+      border: 1px solid #334155; border-radius: 12px;
+    }
+    pre.snippet {
+      background: #1e293b; color: #e2e8f0; padding: 14px;
+      border-radius: 12px; overflow-x: auto; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <nav>
+      <a href="index.html">首页</a>
+      <a href="doing.html">我在做的事</a>
+      <a href="skills.html">我的技能</a>
+      <a href="album.html">我的相册</a>
+      <a href="message.html">给我留言</a>
+      <a class="current" href="code.html">我的代码</a>
+      <a href="code-lab.html">在线代码本</a>
+    </nav>
+
+    <section>
+      <h2>在线代码本（所有人都能写）</h2>
+      <p>写下你的代码，点「发布」后所有人都能看到、复制。</p>
+      <p><input id="author" type="text" placeholder="你的昵称" maxlength="20"></p>
+      <p>
+        <select id="lang" style="padding:8px 12px;border-radius:10px;border:1px solid #ddd;font-size:15px;">
+          <option value="Python">Python</option>
+          <option value="JavaScript">JavaScript</option>
+          <option value="HTML">HTML</option>
+          <option value="其他">其他</option>
+        </select>
+      </p>
+      <p><textarea id="code-input" placeholder="在这里写代码…" maxlength="5000"></textarea></p>
+      <p><button id="publish">发布</button> <span id="tip" style="color:#888;font-size:14px;"></span></p>
+    </section>
+
+    <section>
+      <h2>大家写的代码</h2>
+      <div id="snippet-list">加载中…</div>
+    </section>
+
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://vzeebsqsvomvjcmbgiwq.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
+
+    const headers = { "apikey": SUPABASE_KEY, "Content-Type": "application/json" };
+    if (SUPABASE_KEY.indexOf("sb_publishable_") !== 0) {
+      headers["Authorization"] = "Bearer " + SUPABASE_KEY;
+    }
+
+    async function loadSnippets() {
+      const box = document.getElementById("snippet-list");
+      const res = await fetch(SUPABASE_URL + "/rest/v1/snippets?select=*&order=created_at.desc&limit=30", { headers: headers });
+      const list = await res.json();
+      box.innerHTML = "";
+      if (!list.length) { box.textContent = "还没有人发布代码，来当第一个吧～"; return; }
+
+      list.forEach(function (item) {
+        const card = document.createElement("div");
+        card.style.marginBottom = "18px";
+
+        const meta = document.createElement("p");
+        meta.style.fontSize = "14px";
+        meta.style.color = "#888";
+        meta.textContent = item.author + " · " + item.lang + " · " + new Date(item.created_at).toLocaleString();
+
+        const pre = document.createElement("pre");
+        pre.className = "snippet";
+        pre.textContent = item.code;
+
+        const btn = document.createElement("button");
+        btn.textContent = "复制";
+        btn.addEventListener("click", function () {
+          navigator.clipboard.writeText(item.code).then(function () {
+            btn.textContent = "已复制 ✓";
+            setTimeout(function () { btn.textContent = "复制"; }, 1500);
+          });
+        });
+
+        card.appendChild(meta);
+        card.appendChild(pre);
+        card.appendChild(btn);
+        box.appendChild(card);
+      });
+    }
+
+    document.getElementById("publish").addEventListener("click", async function () {
+      const author = document.getElementById("author").value.trim();
+      const lang = document.getElementById("lang").value;
+      const code = document.getElementById("code-input").value.trim();
+      const tip = document.getElementById("tip");
+
+      if (!author || !code) { tip.textContent = "昵称和代码都要填哦"; return; }
+
+      const res = await fetch(SUPABASE_URL + "/rest/v1/snippets", {
+        method: "POST",
+        headers: headers,
+        body: JSON.stringify({ author: author, lang: lang, code: code })
+      });
+
+      if (res.ok) {
+        tip.textContent = "发布成功 ✅";
+        document.getElementById("code-input").value = "";
+        loadSnippets();
+      } else {
+        tip.textContent = "出错了（" + res.status + "）";
+      }
+    });
+
+    loadSnippets();
+  </script>
+</body>
+</html>
