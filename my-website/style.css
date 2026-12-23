@@ -1,0 +1,91 @@
+:root {
+  --bg: #faf7f2;
+  --card: #ffffff;
+  --text: #333333;
+  --accent: #e07a5f;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.7;
+}
+
+.page { max-width: 720px; margin: 0 auto; padding: 40px 24px 60px; }
+
+/* 导航栏 */
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--card);
+  padding: 10px 14px;
+  border-radius: 16px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+}
+nav a {
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+}
+nav a:hover { background: var(--accent); color: #fff; text-decoration: none; }
+nav a.current { background: var(--accent); color: #fff; }
+
+/* 头部 */
+.header { display: flex; align-items: center; gap: 24px; margin-bottom: 36px; }
+.avatar { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); }
+.header h1 { margin: 0; font-size: 32px; }
+.tagline { margin: 6px 0 0; color: #888; font-size: 16px; }
+
+/* 板块 */
+section { background: var(--card); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+h2 { font-size: 18px; margin: 0 0 12px; color: var(--accent); }
+p { margin: 0 0 10px; }
+ul { margin: 0; padding-left: 20px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* 表单 */
+button { padding: 10px 24px; border: none; border-radius: 999px; background: var(--accent); color: #fff; font-size: 15px; cursor: pointer; }
+input, textarea { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 10px; font-family: inherit; font-size: 15px; }
+
+@media (max-width: 480px) {
+  .header { flex-direction: column; text-align: center; }
+}
+h3 { font-size: 16px; margin: 18px 0 8px; }
+
+.btn {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: 15px;
+}
+.btn:hover { text-decoration: none; opacity: .85; }
+
+pre {
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.5;
+}
+pre code { font-family: Consolas, Monaco, monospace; }
+
+details { margin: 10px 0 18px; }
+summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }

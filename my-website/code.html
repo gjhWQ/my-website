@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的代码包 - 高涛</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page">
+
+    <nav>
+      <a href="index.html">首页</a>
+      <a href="doing.html">我在做的事</a>
+      <a href="skills.html">我的技能</a>
+      <a href="album.html">我的相册</a>
+      <a href="message.html">给我留言</a>
+      <a class="current" href="code.html">我的代码</a>
+    </nav>
+
+    <section>
+      <h2>我的代码包</h2>
+      <p>随便下载、复制、改，拿去用。</p>
+
+      <h3>Python 练习合集</h3>
+      <p>2026 年 12 月的学习笔记，几个小脚本。</p>
+
+      <p><a class="btn" href="code/python-notes.zip" download>⬇ 下载 .zip</a></p>
+
+      <details>
+        <summary>展开看代码 / 复制</summary>
+        <p><button onclick="copyCode(this)">复制代码</button></p>
+        <pre><code>print("hello, world")
+
+for i in range(3):
+    print(i)</code></pre>
+      </details>
+    </section>
+
+  </div>
+
+  <script>
+    function copyCode(btn) {
+      var pre = btn.parentElement.nextElementSibling;
+      navigator.clipboard.writeText(pre.innerText).then(function () {
+        btn.textContent = "已复制 ✓";
+        setTimeout(function () { btn.textContent = "复制代码"; }, 1500);
+      });
+    }
+  </script>
+</body>
+</html>
