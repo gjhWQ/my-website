@@ -46,9 +46,8 @@
     const BUCKET = "media";
 
     const auth = { "apikey": SUPABASE_KEY };
-    if (SUPABASE_KEY.indexOf("sb_publishable_") !== 0) {
-      auth["Authorization"] = "Bearer " + SUPABASE_KEY;
-    }
+    const __tok = localStorage.getItem("sb_token");
+    if (__tok) auth["Authorization"] = "Bearer " + __tok;
     const jsonHeaders = Object.assign({ "Content-Type": "application/json" }, auth);
 
     async function loadMedia() {
