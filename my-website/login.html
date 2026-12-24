@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 - 高涛的个人主页</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .login-box { max-width: 380px; margin: 48px auto 0; background: #fff; border-radius: 18px; padding: 32px 28px; box-shadow: 0 4px 24px rgba(0,0,0,.07); }
+    .login-box h1 { font-size: 22px; margin: 0 0 6px; }
+    .login-box .sub { color: #888; font-size: 14px; margin: 0 0 20px; }
+    .login-box input { width: 100%; margin-bottom: 12px; }
+    .login-box .row { display: flex; gap: 10px; margin-top: 4px; }
+    .login-box .row button { flex: 1; }
+    #msg { font-size: 13px; color: #888; min-height: 20px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="login-box" id="box">
+      <h1>欢迎来到高涛的个人主页</h1>
+      <p class="sub">先登录，再进入网站（第一次来请先点「注册」）</p>
+
+      <input id="email" type="email" placeholder="邮箱" autocomplete="username">
+      <input id="password" type="password" placeholder="密码（6 位以上）" autocomplete="current-password">
+
+      <div class="row">
+        <button id="btn-login">登录</button>
+        <button id="btn-signup">注册</button>
+      </div>
+
+      <div id="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const SB_URL = "https://vzeebsqsvomvjcmbgiwq.supabase.co";
+    const SB_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
+
+    const qs = new URLSearchParams(location.search);
+    const next = qs.get("next") || "index.html";
+    const msg = document.getElementById("msg");
+
+    function apiHeaders() {
+      return { "apikey": SB_KEY, "Content-Type": "application/json" };
+    }
+
+    async function login() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      if (!email || !password) { msg.textContent = "邮箱和密码都要填"; return; }
+      msg.textContent = "登录中…";
+      const res = await fetch(SB_URL + "/auth/v1/token?grant_type=password", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ email: email, password: password })
+      });
+      const data = await res.json();
+      if (!res.ok) { msg.textContent = data.error_description || data.msg || "登录失败"; return; }
+      localStorage.setItem("sb_token", data.access_token);
+      localStorage.setItem("sb_email", email);
+      localStorage.setItem("sb_time", Date.now());
+      location.replace(next);
+    }
+
+    async function signup() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      if (!email || !password) { msg.textContent = "邮箱和密码都要填"; return; }
+      if (password.length < 6) { msg.textContent = "密码至少 6 位"; return; }
+      msg.textContent = "注册中…";
+      const res = await fetch(SB_URL + "/auth/v1/signup", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ email: email, password: password })
+      });
+      const data = await res.json();
+      if (!res.ok) { msg.textContent = data.msg || data.error_description || "注册失败"; return; }
+      if (data.access_token) {
+        localStorage.setItem("sb_token", data.access_token);
+        localStorage.setItem("sb_email", email);
+        localStorage.setItem("sb_time", Date.now());
+        location.replace(next);
+      } else {
+        msg.textContent = "注册成功，请去邮箱点确认链接后再登录";
+      }
+    }
+
+    document.getElementById("btn-login").onclick = login;
+    document.getElementById("btn-signup").onclick = signup;
+
+    const already = localStorage.getItem("sb_email");
+    if (already) {
+      document.getElementById("box").innerHTML =
+        '<h1>你已登录</h1><p class="sub" id="who"></p>' +
+        '<div class="row"><button id="go">进入网站</button><button id="out">退出登录</button></div>';
+      document.getElementById("who").textContent = already;
+      document.getElementById("go").onclick = function () { location.replace(next); };
+      document.getElementById("out").onclick = function () {
+        localStorage.removeItem("sb_token");
+        localStorage.removeItem("sb_email");
+        localStorage.removeItem("sb_time");
+        location.reload();
+      };
+    }
+  </script>
+</body>
+</html>
