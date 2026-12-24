@@ -68,6 +68,20 @@
         time.style.marginLeft = "8px";
         time.textContent = new Date(item.created_at).toLocaleString();
         p.appendChild(time);
+        if (window.sbUserId() && item.user_id === window.sbUserId()) {
+          const del = document.createElement("button");
+          del.textContent = "删除";
+          del.style.cssText = "margin-left:10px;padding:2px 10px;font-size:12px;";
+          del.onclick = async function () {
+            if (!confirm("确定删除这条留言吗？")) return;
+            const r = await fetch(SUPABASE_URL + "/rest/v1/messages?id=eq." + item.id, {
+              method: "DELETE",
+              headers: headers
+            });
+            if (r.ok) loadMessages();
+          };
+          p.appendChild(del);
+        }
         box.appendChild(p);
       });
     }
