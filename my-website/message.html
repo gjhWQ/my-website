@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>给我留言 - 高涛</title>
   <link rel="stylesheet" href="style.css">
-    <script src="guard.js"></script>
+  <script src="guard.js"></script>
+  <style>
+    #search { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1px solid #ddd; font-size: 14px; }
+    .reply-box { margin: 8px 0 0 18px; padding-left: 12px; border-left: 2px solid #eee; }
+    .reply-item { font-size: 14px; color: #555; padding: 4px 0; }
+    .reply-form input { width: 100%; padding: 6px 10px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; margin-bottom: 6px; }
+  </style>
 </head>
 <body>
   <div class="page">
@@ -16,7 +22,7 @@
       <a href="skills.html">我的技能</a>
       <a href="album.html">社区</a>
       <a class="current" href="message.html">给我留言</a>
-      <a href="code.html">我的代码</a>
+      <a href="code.html">代码在线编写</a>
     </nav>
 
     <section>
@@ -31,60 +37,159 @@
 
     <section>
       <h2>大家的留言</h2>
+      <p><input id="search" type="text" placeholder="🔍 搜留言 / 作者…"></p>
       <div id="msg-list">加载中…</div>
     </section>
 
   </div>
 
   <script>
-    // ↓↓↓ 只需要改下面这一行：把引号里换成你的 sb_publishable_ 开头那串 key ↓↓↓
     const SUPABASE_URL = "https://vzeebsqsvomvjcmbgiwq.supabase.co";
     const SUPABASE_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
 
-    const headers = {
-      "apikey": SUPABASE_KEY,
-      "Content-Type": "application/json"
-    };
+    const headers = { "apikey": SUPABASE_KEY, "Content-Type": "application/json" };
     const __tok = localStorage.getItem("sb_token");
     if (__tok) headers["Authorization"] = "Bearer " + __tok;
 
-    async function loadMessages() {
+    var allMsgs = [];
+    var allLikes = [];
+    var allReplies = [];
+
+    async function loadAll() {
+      allMsgs = await (await fetch(SUPABASE_URL + "/rest/v1/messages?select=*&order=created_at.desc&limit=100", { headers: headers })).json();
+      allLikes = await (await fetch(SUPABASE_URL + "/rest/v1/reacts?select=*&kind=eq.message&type=eq.like", { headers: headers })).json();
+      allReplies = await (await fetch(SUPABASE_URL + "/rest/v1/replies?select=*&order=created_at.asc&limit=500", { headers: headers })).json();
+      renderMessages();
+    }
+
+    function renderMessages() {
       const box = document.getElementById("msg-list");
-      const res = await fetch(SUPABASE_URL + "/rest/v1/messages?select=*&order=created_at.desc&limit=50", { headers: headers });
-      const list = await res.json();
+      const kw = (document.getElementById("search").value || "").trim().toLowerCase();
+      const list = (allMsgs || []).filter(function (m) {
+        if (!kw) return true;
+        return (m.name || "").toLowerCase().indexOf(kw) !== -1 ||
+               (m.content || "").toLowerCase().indexOf(kw) !== -1;
+      });
+
       box.innerHTML = "";
-      if (!list.length) { box.textContent = "还没有留言，来抢第一个吧～"; return; }
+      if (!list.length) { box.textContent = kw ? "没搜到相关留言～" : "还没有留言，来抢第一个吧～"; return; }
+
+      const me = window.sbUserId();
+
       list.forEach(function (item) {
-        const p = document.createElement("p");
-        p.style.borderBottom = "1px solid #eee";
-        p.style.paddingBottom = "8px";
+        const wrap = document.createElement("div");
+        wrap.style.cssText = "padding:10px 0;border-bottom:1px solid #eee;";
+
+        const head = document.createElement("p");
+        head.style.margin = "0";
         const strong = document.createElement("strong");
         strong.textContent = item.name + "：";
-        p.appendChild(strong);
-        p.appendChild(document.createTextNode(item.content));
+        head.appendChild(strong);
+        head.appendChild(document.createTextNode(item.content));
         const time = document.createElement("span");
-        time.style.color = "#999";
-        time.style.fontSize = "12px";
-        time.style.marginLeft = "8px";
+        time.style.cssText = "color:#999;font-size:12px;margin-left:8px;";
         time.textContent = new Date(item.created_at).toLocaleString();
-        p.appendChild(time);
-        if (window.sbUserId() && item.user_id === window.sbUserId()) {
-          const del = document.createElement("button");
-          del.textContent = "删除";
-          del.style.cssText = "margin-left:10px;padding:2px 10px;font-size:12px;";
-          del.onclick = async function () {
-            if (!confirm("确定删除这条留言吗？")) return;
-            const r = await fetch(SUPABASE_URL + "/rest/v1/messages?id=eq." + item.id, {
-              method: "DELETE",
-              headers: headers
-            });
-            if (r.ok) loadMessages();
-          };
-          p.appendChild(del);
+        head.appendChild(time);
+        wrap.appendChild(head);
+
+        const tools = document.createElement("p");
+        tools.style.cssText = "margin:6px 0 0;";
+
+        const cnt = (allLikes || []).filter(function (l) { return l.ref_id === item.id; }).length;
+        const liked = (allLikes || []).some(function (l) { return l.ref_id === item.id && l.user_id === me; });
+
+        const btnLike = document.createElement("button");
+        btnLike.textContent = (liked ? "❤️ " : "🤍 ") + cnt;
+        btnLike.addEventListener("click", async function () {
+          if (!localStorage.getItem("sb_token")) { location.href = "login.html?next=" + encodeURIComponent(location.pathname); return; }
+          if (liked) {
+            await fetch(SUPABASE_URL + "/rest/v1/reacts?user_id=eq." + me + "&kind=eq.message&ref_id=eq." + item.id + "&type=eq.like", { method: "DELETE", headers: headers });
+          } else {
+            await fetch(SUPABASE_URL + "/rest/v1/reacts", { method: "POST", headers: headers, body: JSON.stringify({ kind: "message", ref_id: item.id, type: "like" }) });
+          }
+          loadAll();
+        });
+        tools.appendChild(btnLike);
+
+        const myReplies = (allReplies || []).filter(function (r) { return r.message_id === item.id; });
+
+        const btnCmt = document.createElement("button");
+        btnCmt.style.marginLeft = "8px";
+        btnCmt.textContent = "💬 " + myReplies.length;
+        tools.appendChild(btnCmt);
+
+        if (me && item.user_id === me) {
+          const btnDel = document.createElement("button");
+          btnDel.textContent = "删除";
+          btnDel.style.marginLeft = "8px";
+          btnDel.addEventListener("click", async function () {
+            if (!confirm("确定删除这条留言吗？（评论会一起删）")) return;
+            await fetch(SUPABASE_URL + "/rest/v1/messages?id=eq." + item.id, { method: "DELETE", headers: headers });
+            loadAll();
+          });
+          tools.appendChild(btnDel);
         }
-        box.appendChild(p);
+
+        wrap.appendChild(tools);
+
+        const replyBox = document.createElement("div");
+        replyBox.className = "reply-box";
+        replyBox.style.display = "none";
+
+        myReplies.forEach(function (r) {
+          const rp = document.createElement("div");
+          rp.className = "reply-item";
+          rp.textContent = r.author + "：" + r.content + "　" + new Date(r.created_at).toLocaleString();
+          if (me && r.user_id === me) {
+            const d = document.createElement("button");
+            d.textContent = "删";
+            d.style.cssText = "margin-left:6px;padding:1px 8px;font-size:12px;";
+            d.onclick = async function () {
+              await fetch(SUPABASE_URL + "/rest/v1/replies?id=eq." + r.id, { method: "DELETE", headers: headers });
+              loadAll();
+            };
+            rp.appendChild(d);
+          }
+          replyBox.appendChild(rp);
+        });
+
+        const rf = document.createElement("div");
+        rf.className = "reply-form";
+        const rAuthor = document.createElement("input");
+        rAuthor.placeholder = "你的昵称";
+        rAuthor.maxLength = 20;
+        const rContent = document.createElement("input");
+        rContent.placeholder = "写评论…";
+        rContent.maxLength = 200;
+        const rBtn = document.createElement("button");
+        rBtn.textContent = "发送评论";
+        rBtn.onclick = async function () {
+          if (!localStorage.getItem("sb_token")) { location.href = "login.html?next=" + encodeURIComponent(location.pathname); return; }
+          const a = rAuthor.value.trim();
+          const c = rContent.value.trim();
+          if (!a || !c) { alert("昵称和评论都要填"); return; }
+          const res = await fetch(SUPABASE_URL + "/rest/v1/replies", {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({ message_id: item.id, author: a, content: c })
+          });
+          if (res.ok) { loadAll(); } else { alert("评论失败（" + res.status + "）"); }
+        };
+        rf.appendChild(rAuthor);
+        rf.appendChild(rContent);
+        rf.appendChild(rBtn);
+        replyBox.appendChild(rf);
+
+        btnCmt.addEventListener("click", function () {
+          replyBox.style.display = (replyBox.style.display === "none") ? "block" : "none";
+        });
+
+        wrap.appendChild(replyBox);
+        box.appendChild(wrap);
       });
     }
+
+    document.getElementById("search").addEventListener("input", renderMessages);
 
     document.getElementById("msg-form").addEventListener("submit", async function (e) {
       e.preventDefault();
@@ -92,6 +197,7 @@
       const content = document.getElementById("msg-content").value.trim();
       const tip = document.getElementById("msg-tip");
       if (!name || !content) return;
+
       if (!localStorage.getItem("sb_token")) {
         tip.textContent = "请先登录再留言，正在跳转…";
         setTimeout(function () {
@@ -99,15 +205,17 @@
         }, 800);
         return;
       }
+
       const res = await fetch(SUPABASE_URL + "/rest/v1/messages", {
         method: "POST",
         headers: headers,
         body: JSON.stringify({ name: name, content: content })
       });
+
       if (res.ok) {
         tip.textContent = "留言成功 ✅";
         document.getElementById("msg-content").value = "";
-        loadMessages();
+        loadAll();
       } else if (res.status === 401 || res.status === 403) {
         tip.textContent = "登录已过期，请重新登录";
       } else {
@@ -115,8 +223,7 @@
       }
     });
 
-    loadMessages();
+    loadAll();
   </script>
-    <script src="auth.js"></script>
 </body>
 </html>
