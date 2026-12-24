@@ -106,7 +106,7 @@
     bar.appendChild(gear);
 
     var acc = document.createElement("button");
-    acc.style.cssText = "padding:6px 14px;border-radius:999px;font-size:13px;background:#fff;border:1px solid #eee;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer;";
+    acc.style.cssText = "padding:6px 14px;border-radius:999px;font-size:13px;background:#fff;color:#333;border:1px solid #eee;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer;";
     if (loggedIn) {
       acc.textContent = localStorage.getItem("sb_email") + " · 退出";
       acc.onclick = function () {
@@ -140,10 +140,19 @@
       "<button id='set-repo' style='width:100%;margin-bottom:8px;'>📦 我的仓库（即将上线）</button>" +
       "<button id='set-me' style='width:100%;margin-bottom:8px;'>👤 个人主页（即将上线）</button>" +
       "<button id='set-admin' style='width:100%;margin-bottom:8px;display:none;'>🛡️ 管理员后台</button>" +
+      "<button id='set-admin' style='width:100%;margin-bottom:8px;display:none;'>🛡️ 管理员后台</button>" +
       "<button id='set-reset' style='width:100%;'>🧹 恢复默认设置</button>";
     
 
     document.body.appendChild(panel);
+        window.sbIsAdmin().then(function (ok) {
+      if (!ok) return;
+      var b = panel.querySelector("#set-admin");
+      if (b) {
+        b.style.display = "block";
+        b.onclick = function () { location.href = "admin.html"; };
+      }
+    });
 
     var selT = panel.querySelector("#set-theme");
     Object.keys(THEMES).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = THEMES[k]; selT.appendChild(o); });
