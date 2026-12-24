@@ -40,4 +40,13 @@
     }
     document.body.appendChild(box);
   });
+    // 从登录 token 里解出当前用户 id
+  window.sbUserId = function () {
+    var t = localStorage.getItem("sb_token") || "";
+    if (!t) return "";
+    try {
+      var base = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(base)).sub || "";
+    } catch (e) { return ""; }
+  };
 })();
