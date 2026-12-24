@@ -89,3 +89,23 @@ pre code { font-family: Consolas, Monaco, monospace; }
 
 details { margin: 10px 0 18px; }
 summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+/* ===== 5 套主题（由 body 上的 data-theme 决定）===== */
+body[data-theme="cream"]  { --bg:#faf7f2; --card:#ffffff; --text:#333333; --accent:#e07a5f; }
+body[data-theme="light"]  { --bg:#ffffff; --card:#f6f8fb; --text:#222222; --accent:#3b82f6; }
+body[data-theme="dark"]   { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --accent:#38bdf8; }
+body[data-theme="forest"] { --bg:#0b1f16; --card:#143026; --text:#d8f3e6; --accent:#6ee7b7; }
+body[data-theme="sky"]    { --bg:#eaf6ff; --card:#ffffff; --text:#16324f; --accent:#0ea5e9; }
+
+/* 深色主题里输入框也要变深 */
+body[data-theme="dark"] input, body[data-theme="dark"] textarea, body[data-theme="dark"] select,
+body[data-theme="forest"] input, body[data-theme="forest"] textarea, body[data-theme="forest"] select {
+  background: rgba(255,255,255,.07);
+  color: var(--text);
+  border-color: rgba(255,255,255,.25);
+}
+
+/* ===== 字体 ===== */
+body[data-font="modern"] { font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+body[data-font="kai"]    { font-family: "KaiTi", "楷体", "STKaiti", serif; }
+body[data-font="song"]   { font-family: "SimSun", "宋体", "Songti SC", serif; }
+body[data-font="cao"]    { font-family: "STXingkai", "华文行楷", "Xingkai SC", "KaiTi", cursive; }
