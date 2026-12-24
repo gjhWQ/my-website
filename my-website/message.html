@@ -45,9 +45,8 @@
       "apikey": SUPABASE_KEY,
       "Content-Type": "application/json"
     };
-    if (SUPABASE_KEY.indexOf("sb_publishable_") !== 0) {
-      headers["Authorization"] = "Bearer " + SUPABASE_KEY;
-    }
+    const __tok = localStorage.getItem("sb_token");
+    if (__tok) headers["Authorization"] = "Bearer " + __tok;
 
     async function loadMessages() {
       const box = document.getElementById("msg-list");
