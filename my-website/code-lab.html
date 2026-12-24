@@ -60,9 +60,8 @@
     const SUPABASE_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
 
     const headers = { "apikey": SUPABASE_KEY, "Content-Type": "application/json" };
-    if (SUPABASE_KEY.indexOf("sb_publishable_") !== 0) {
-      headers["Authorization"] = "Bearer " + SUPABASE_KEY;
-    }
+    const __tok = localStorage.getItem("sb_token");
+    if (__tok) headers["Authorization"] = "Bearer " + __tok;
 
     async function loadSnippets() {
       const box = document.getElementById("snippet-list");
