@@ -139,7 +139,9 @@
       "<hr style='border:none;border-top:1px solid #eee;margin:14px 0;'>" +
       "<button id='set-repo' style='width:100%;margin-bottom:8px;'>📦 我的仓库（即将上线）</button>" +
       "<button id='set-me' style='width:100%;margin-bottom:8px;'>👤 个人主页（即将上线）</button>" +
+      "<button id='set-admin' style='width:100%;margin-bottom:8px;display:none;'>🛡️ 管理员后台</button>" +
       "<button id='set-reset' style='width:100%;'>🧹 恢复默认设置</button>";
+    
 
     document.body.appendChild(panel);
 
@@ -174,6 +176,14 @@
       location.reload();
     };
 
+        window.sbIsAdmin().then(function (ok) {
+      if (!ok) return;
+      var b = panel.querySelector("#set-admin");
+      if (b) {
+        b.style.display = "block";
+        b.onclick = function () { location.href = "admin.html"; };
+      }
+    });
     gear.onclick = function () { panel.style.display = (panel.style.display === "none") ? "block" : "none"; };
 
     document.addEventListener("click", function (e) {
