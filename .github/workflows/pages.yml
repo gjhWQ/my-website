@@ -20,3 +20,5 @@ jobs:
         with:
           path: my-website
       - uses: actions/deploy-pages@v4
+        with:
+          enablement: true
