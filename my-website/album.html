@@ -37,7 +37,19 @@
     </section>
 
     <section>
-      <h2>家园（大家可以畅所欲言）</h2>
+      <h2>家园</h2>
+      <p><input id="post-author" type="text" placeholder="你的昵称" maxlength="20"></p>
+      <p><textarea id="post-content" placeholder="想对大家说点什么…" rows="3" maxlength="500"></textarea></p>
+      <p><button id="post-btn">发言</button> <span id="post-tip" style="color:#888;font-size:14px;"></span></p>
+    </section>
+
+    <section>
+      <h2>评论区</h2>
+      <div id="post-list">加载中…</div>
+    </section>
+
+    <section>
+      <h2>家园</h2>
       <p><input id="search" type="text" placeholder="🔍 搜作者 / 文件名…"></p>
       <div id="media-list">加载中…</div>
     </section>
@@ -55,20 +67,119 @@
     const jsonHeaders = Object.assign({ "Content-Type": "application/json" }, auth);
 
     var allMedia = [];
+    var allPosts = [];
     var allLikes = [];
     var allReplies = [];
 
-    async function loadMedia() {
+    async function loadAll() {
       allMedia = await (await fetch(SUPABASE_URL + "/rest/v1/media?select=*&order=created_at.desc&limit=60", { headers: auth })).json();
-      allLikes = await (await fetch(SUPABASE_URL + "/rest/v1/reacts?select=*&kind=eq.media&type=eq.like", { headers: auth })).json();
+      allPosts = await (await fetch(SUPABASE_URL + "/rest/v1/posts?select=*&order=created_at.desc&limit=100", { headers: auth })).json();
+      allLikes = await (await fetch(SUPABASE_URL + "/rest/v1/reacts?select=*&type=eq.like", { headers: auth })).json();
       allReplies = await (await fetch(SUPABASE_URL + "/rest/v1/media_replies?select=*&order=created_at.asc&limit=500", { headers: auth })).json();
+      renderPosts();
       renderMedia();
     }
 
+    function copyText(text, btn) {
+      navigator.clipboard.writeText(text).then(function () {
+        var old = btn.textContent;
+        btn.textContent = "已复制 ✓";
+        setTimeout(function () { btn.textContent = old; }, 1500);
+      });
+    }
+
+    async function downloadFile(url, name) {
+      try {
+        var r = await fetch(url);
+        var b = await r.blob();
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(b);
+        a.download = name || "download";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        window.open(url, "_blank");
+      }
+    }
+
+    // ---- 点赞按钮生成 ----
+    function makeLikeBtn(kind, item, me) {
+      var cnt = (allLikes || []).filter(function (l) { return l.kind === kind && l.ref_id === item.id; }).length;
+      var liked = (allLikes || []).some(function (l) { return l.kind === kind && l.ref_id === item.id && l.user_id === me; });
+
+      var btn = document.createElement("button");
+      btn.textContent = (liked ? "❤️ " : "🤍 ") + cnt;
+      btn.addEventListener("click", async function () {
+        if (liked) {
+          await fetch(SUPABASE_URL + "/rest/v1/reacts?user_id=eq." + me + "&kind=eq." + kind + "&ref_id=eq." + item.id + "&type=eq.like", { method: "DELETE", headers: auth });
+        } else {
+          await fetch(SUPABASE_URL + "/rest/v1/reacts", { method: "POST", headers: jsonHeaders, body: JSON.stringify({ kind: kind, ref_id: item.id, type: "like" }) });
+        }
+        loadAll();
+      });
+      return btn;
+    }
+
+    // ---- 家园发言列表 ----
+    function renderPosts() {
+      var box = document.getElementById("post-list");
+      box.innerHTML = "";
+      if (!allPosts || !allPosts.length) { box.textContent = "还没有人发言，来当第一个吧～"; return; }
+
+      var me = window.sbUserId();
+
+      allPosts.forEach(function (item) {
+        var wrap = document.createElement("div");
+        wrap.style.cssText = "padding:10px 0;border-bottom:1px solid #eee;";
+
+        var head = document.createElement("p");
+        head.style.margin = "0";
+        var strong = document.createElement("strong");
+        strong.textContent = item.author + "：";
+        head.appendChild(strong);
+        head.appendChild(document.createTextNode(item.content));
+        var time = document.createElement("span");
+        time.style.cssText = "color:#999;font-size:12px;margin-left:8px;";
+        time.textContent = new Date(item.created_at).toLocaleString();
+        head.appendChild(time);
+        wrap.appendChild(head);
+
+        var tools = document.createElement("p");
+        tools.style.cssText = "margin:6px 0 0;";
+
+        var btnLike = makeLikeBtn("post", item, me);
+        tools.appendChild(btnLike);
+
+        var btnCopy = document.createElement("button");
+        btnCopy.style.marginLeft = "8px";
+        btnCopy.textContent = "📋 复制";
+        btnCopy.onclick = function () { copyText(item.author + "：" + item.content, btnCopy); };
+        tools.appendChild(btnCopy);
+
+        if (me && item.user_id === me) {
+          var btnDel = document.createElement("button");
+          btnDel.style.marginLeft = "8px";
+          btnDel.textContent = "删除";
+          btnDel.onclick = async function () {
+            if (!confirm("确定删除这条发言吗？")) return;
+            await fetch(SUPABASE_URL + "/rest/v1/posts?id=eq." + item.id, { method: "DELETE", headers: auth });
+            loadAll();
+          };
+          tools.appendChild(btnDel);
+        }
+
+        wrap.appendChild(tools);
+        box.appendChild(wrap);
+      });
+    }
+
+    // ---- 相册（家园）媒体列表 ----
     function renderMedia() {
-      const box = document.getElementById("media-list");
-      const kw = (document.getElementById("search").value || "").trim().toLowerCase();
-      const list = (allMedia || []).filter(function (m) {
+      var box = document.getElementById("media-list");
+      var kw = (document.getElementById("search").value || "").trim().toLowerCase();
+      var list = (allMedia || []).filter(function (m) {
         if (!kw) return true;
         return (m.author || "").toLowerCase().indexOf(kw) !== -1 ||
                (m.title || "").toLowerCase().indexOf(kw) !== -1;
@@ -77,13 +188,13 @@
       box.innerHTML = "";
       if (!list.length) { box.textContent = kw ? "没搜到相关内容～" : "还没有内容，来传第一张吧～"; return; }
 
-      const me = window.sbUserId();
+      var me = window.sbUserId();
 
       list.forEach(function (item) {
-        const card = document.createElement("div");
+        var card = document.createElement("div");
         card.className = "media-card";
 
-        const url = SUPABASE_URL + "/storage/v1/object/public/" + BUCKET + "/" + item.path;
+        var url = SUPABASE_URL + "/storage/v1/object/public/" + BUCKET + "/" + item.path;
         var el;
         if (item.kind === "video") {
           el = document.createElement("video"); el.src = url; el.controls = true; el.preload = "metadata";
@@ -92,93 +203,91 @@
         }
         card.appendChild(el);
 
-        const meta = document.createElement("div");
+        var meta = document.createElement("div");
         meta.className = "media-meta";
         meta.textContent = item.author + " · " + new Date(item.created_at).toLocaleString();
         card.appendChild(meta);
 
-        // ---- 操作按钮 ----
-        const tools = document.createElement("p");
+        var tools = document.createElement("p");
         tools.style.cssText = "margin:6px 0 0;";
 
-        const cnt = (allLikes || []).filter(function (l) { return l.ref_id === item.id; }).length;
-        const liked = (allLikes || []).some(function (l) { return l.ref_id === item.id && l.user_id === me; });
+        tools.appendChild(makeLikeBtn("media", item, me));
 
-        const btnLike = document.createElement("button");
-        btnLike.textContent = (liked ? "❤️ " : "🤍 ") + cnt;
-        btnLike.addEventListener("click", async function () {
-          if (liked) {
-            await fetch(SUPABASE_URL + "/rest/v1/reacts?user_id=eq." + me + "&kind=eq.media&ref_id=eq." + item.id + "&type=eq.like", { method: "DELETE", headers: auth });
-          } else {
-            await fetch(SUPABASE_URL + "/rest/v1/reacts", { method: "POST", headers: jsonHeaders, body: JSON.stringify({ kind: "media", ref_id: item.id, type: "like" }) });
-          }
-          loadMedia();
-        });
-        tools.appendChild(btnLike);
-
-        const myReplies = (allReplies || []).filter(function (r) { return r.media_id === item.id; });
-
-        const btnCmt = document.createElement("button");
+        var btnCmt = document.createElement("button");
         btnCmt.style.marginLeft = "8px";
+        var myReplies = (allReplies || []).filter(function (r) { return r.media_id === item.id; });
         btnCmt.textContent = "💬 " + myReplies.length;
         tools.appendChild(btnCmt);
 
+        var btnDown = document.createElement("button");
+        btnDown.style.marginLeft = "8px";
+        btnDown.textContent = "⬇ 下载";
+        btnDown.onclick = function () { downloadFile(url, item.title || ("media" + item.id)); };
+        tools.appendChild(btnDown);
+
         if (me && item.user_id === me) {
-          const btnDel = document.createElement("button");
+          var btnDel = document.createElement("button");
           btnDel.style.marginLeft = "8px";
           btnDel.textContent = "删除";
-          btnDel.addEventListener("click", async function () {
+          btnDel.onclick = async function () {
             if (!confirm("确定删除这条吗？（评论会一起删）")) return;
             await fetch(SUPABASE_URL + "/rest/v1/media?id=eq." + item.id, { method: "DELETE", headers: auth });
-            loadMedia();
-          });
+            loadAll();
+          };
           tools.appendChild(btnDel);
         }
 
         card.appendChild(tools);
 
-        // ---- 评论区 ----
-        const replyBox = document.createElement("div");
+        // 评论区
+        var replyBox = document.createElement("div");
         replyBox.className = "reply-box";
         replyBox.style.display = "none";
 
         myReplies.forEach(function (r) {
-          const rp = document.createElement("div");
+          var rp = document.createElement("div");
           rp.className = "reply-item";
           rp.textContent = r.author + "：" + r.content + "　" + new Date(r.created_at).toLocaleString();
+
+          var cbtn = document.createElement("button");
+          cbtn.textContent = "📋";
+          cbtn.style.cssText = "margin-left:6px;padding:1px 8px;font-size:12px;";
+          cbtn.onclick = function () { copyText(r.content, cbtn); };
+          rp.appendChild(cbtn);
+
           if (me && r.user_id === me) {
-            const d = document.createElement("button");
+            var d = document.createElement("button");
             d.textContent = "删";
-            d.style.cssText = "margin-left:6px;padding:1px 8px;font-size:12px;";
+            d.style.cssText = "margin-left:4px;padding:1px 8px;font-size:12px;";
             d.onclick = async function () {
               await fetch(SUPABASE_URL + "/rest/v1/media_replies?id=eq." + r.id, { method: "DELETE", headers: auth });
-              loadMedia();
+              loadAll();
             };
             rp.appendChild(d);
           }
           replyBox.appendChild(rp);
         });
 
-        const rf = document.createElement("div");
+        var rf = document.createElement("div");
         rf.className = "reply-form";
-        const rAuthor = document.createElement("input");
+        var rAuthor = document.createElement("input");
         rAuthor.placeholder = "你的昵称";
         rAuthor.maxLength = 20;
-        const rContent = document.createElement("input");
+        var rContent = document.createElement("input");
         rContent.placeholder = "写评论…";
         rContent.maxLength = 200;
-        const rBtn = document.createElement("button");
+        var rBtn = document.createElement("button");
         rBtn.textContent = "发送评论";
         rBtn.onclick = async function () {
-          const a = rAuthor.value.trim();
-          const c = rContent.value.trim();
+          var a = rAuthor.value.trim();
+          var c = rContent.value.trim();
           if (!a || !c) { alert("昵称和评论都要填"); return; }
-          const res = await fetch(SUPABASE_URL + "/rest/v1/media_replies", {
+          var res = await fetch(SUPABASE_URL + "/rest/v1/media_replies", {
             method: "POST",
             headers: jsonHeaders,
             body: JSON.stringify({ media_id: item.id, author: a, content: c })
           });
-          if (res.ok) { loadMedia(); } else { alert("评论失败（" + res.status + "）"); }
+          if (res.ok) { loadAll(); } else { alert("评论失败（" + res.status + "）"); }
         };
         rf.appendChild(rAuthor);
         rf.appendChild(rContent);
@@ -195,6 +304,26 @@
     }
 
     document.getElementById("search").addEventListener("input", renderMedia);
+
+    // ---- 发言 ----
+    document.getElementById("post-btn").addEventListener("click", async function () {
+      var tip = document.getElementById("post-tip");
+      var a = document.getElementById("post-author").value.trim();
+      var c = document.getElementById("post-content").value.trim();
+      if (!a || !c) { tip.textContent = "昵称和内容都要填哦"; return; }
+      var res = await fetch(SUPABASE_URL + "/rest/v1/posts", {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify({ author: a, content: c })
+      });
+      if (res.ok) {
+        tip.textContent = "发言成功 ✅";
+        document.getElementById("post-content").value = "";
+        loadAll();
+      } else {
+        tip.textContent = "出错了（" + res.status + "）";
+      }
+    });
 
     // ---- 上传 ----
     document.getElementById("upload-btn").addEventListener("click", async function () {
@@ -229,10 +358,10 @@
 
       tip.textContent = "上传成功 ✅";
       document.getElementById("file").value = "";
-      loadMedia();
+      loadAll();
     });
 
-    loadMedia();
+    loadAll();
   </script>
 </body>
 </html>
