@@ -17,11 +17,12 @@
       background: #1e293b; color: #e2e8f0; padding: 14px;
       border-radius: 12px; overflow-x: auto; font-size: 14px;
     }
-    pre.out {
-      display: none; background: #111827; color: #a7f3d0; padding: 10px;
-      border-radius: 10px; font-size: 13px; margin: 8px 0 0;
-      overflow-x: auto; white-space: pre-wrap;
+    .out { display: none; margin-top: 8px; }
+    .out pre {
+      background: #111827; color: #a7f3d0; padding: 10px; border-radius: 10px;
+      font-size: 13px; overflow-x: auto; white-space: pre-wrap; margin: 0;
     }
+    .out iframe { width: 100%; height: 240px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
   </style>
 </head>
 <body>
@@ -31,14 +32,14 @@
       <a href="index.html">首页</a>
       <a href="doing.html">我在做的事</a>
       <a href="skills.html">我的技能</a>
-      <a href="album.html">社区</a>
+      <a href="album.html">我的相册</a>
       <a href="message.html">给我留言</a>
-      <a href="code.html">代码在线编写</a>
+      <a href="code.html">我的代码</a>
     </nav>
 
     <section>
       <h2>在线代码本（所有人都能写）</h2>
-      <p>写下你的代码，点「发布」后所有人都能看到、复制；点「▶ 运行」可以直接看结果。</p>
+      <p>写下你的代码，点「发布」后所有人都能看到、复制；点「▶ 运行」直接看结果。<br>可运行：JavaScript、Python、HTML。</p>
       <p><input id="author" type="text" placeholder="你的昵称" maxlength="20"></p>
       <p>
         <select id="lang" style="padding:8px 12px;border-radius:10px;border:1px solid #ddd;font-size:15px;">
@@ -54,7 +55,7 @@
         <button id="run-btn">▶ 运行这段代码</button>
         <span id="tip" style="color:#888;font-size:14px;"></span>
       </p>
-      <pre id="run-out" class="out"></pre>
+      <div id="run-out" class="out"></div>
     </section>
 
     <section>
@@ -72,39 +73,106 @@
     const __tok = localStorage.getItem("sb_token");
     if (__tok) headers["Authorization"] = "Bearer " + __tok;
 
-    // ---------- 沙箱运行器 ----------
-    var runner = document.createElement("iframe");
-    runner.setAttribute("sandbox", "allow-scripts");
-    runner.style.display = "none";
-    document.body.appendChild(runner);
+    // ===== JavaScript 运行器：一个隐藏的沙箱 iframe =====
+    var jsFrame = document.createElement("iframe");
+    jsFrame.setAttribute("sandbox", "allow-scripts");
+    jsFrame.style.cssText = "width:0;height:0;border:0;";
+    document.body.appendChild(jsFrame);
 
-    var currentOut = null;
+    var currentPre = null;
 
-    window.addEventListener("message", function (e) {
-      var d = e.data;
-      if (!d || !d.t || !currentOut) return;
-      if (d.t === "log") currentOut.textContent += d.m + "\n";
-      else if (d.t === "err") currentOut.textContent += "❌ " + d.m + "\n";
-    });
+    // ===== Python 运行器：沙箱 iframe + Pyodide（第一次用才加载）=====
+    var pyFrame = null;
+    var pyReady = false;
+    var pyQueue = [];
 
-    function runCode(code, lang, outEl) {
-      outEl.style.display = "block";
-      outEl.textContent = "";
-      if (lang !== "JavaScript") {
-        outEl.textContent = "目前只能运行 JavaScript（Python 运行以后再加）";
-        return;
-      }
-      currentOut = outEl;
-      var safe = code.replace(/<\/script/gi, "<\\/script");
-      runner.srcdoc =
-        "<!DOCTYPE html><html><body><script>" +
-        "console.log = function(){ parent.postMessage({t:'log', m: Array.prototype.join.call(arguments, ' ')}, '*'); };" +
-        "try {\n" + safe + "\n} catch (e) { parent.postMessage({t:'err', m: String(e)}, '*'); }" +
-        "parent.postMessage({t:'done'}, '*');" +
-        "<\/script></body></html>";
+    function ensurePyFrame() {
+      if (pyFrame) return;
+      pyFrame = document.createElement("iframe");
+      pyFrame.setAttribute("sandbox", "allow-scripts");
+      pyFrame.style.cssText = "width:0;height:0;border:0;";
+      pyFrame.srcdoc = [
+        "<!DOCTYPE html><html><body>",
+        '<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"><\/script>',
+        "<script>",
+        "var py = null;",
+        'window.addEventListener("message", async function (e) {',
+        '  var d = e.data; if (!d || d.t !== "run") return;',
+        "  try {",
+        "    if (!py) {",
+        '      parent.postMessage({ t: "log", m: "⏳ 正在加载 Python 环境（首次较慢，请等一会儿）…" }, "*");',
+        '      py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/" });',
+        "    }",
+        '    py.setStdout({ batched: function (s) { parent.postMessage({ t: "log", m: s }, "*"); } });',
+        '    py.setStderr({ batched: function (s) { parent.postMessage({ t: "err", m: s }, "*"); } });',
+        "    await py.runPythonAsync(d.code);",
+        '  } catch (err) { parent.postMessage({ t: "err", m: String(err) }, "*"); }',
+        '  parent.postMessage({ t: "done" }, "*");',
+        "});",
+        'parent.postMessage({ t: "ready" }, "*");',
+        "<\/script></body></html>"
+      ].join("");
+      document.body.appendChild(pyFrame);
     }
 
-    // ---------- 列表 ----------
+    // ===== 接住沙箱里回来的消息 =====
+    window.addEventListener("message", function (e) {
+      var d = e.data;
+      if (!d || !d.t) return;
+
+      if (d.t === "ready") {
+        pyReady = true;
+        while (pyQueue.length) pyFrame.contentWindow.postMessage({ t: "run", code: pyQueue.shift() }, "*");
+        return;
+      }
+
+      if (!currentPre) return;
+      if (d.t === "log") currentPre.textContent += d.m + "\n";
+      else if (d.t === "err") currentPre.textContent += "❌ " + d.m + "\n";
+    });
+
+    // ===== 统一入口：runCode(代码, 语言, 输出容器) =====
+    function runCode(code, lang, box) {
+      box.style.display = "block";
+      box.innerHTML = "";
+
+      // HTML：直接在沙箱 iframe 里渲染预览
+      if (lang === "HTML") {
+        var f = document.createElement("iframe");
+        f.setAttribute("sandbox", "allow-scripts");
+        f.srcdoc = code;
+        box.appendChild(f);
+        return;
+      }
+
+      var pre = document.createElement("pre");
+      box.appendChild(pre);
+      currentPre = pre;
+
+      // JavaScript
+      if (lang === "JavaScript") {
+        var safe = code.replace(/<\/script/gi, "<\\/script");
+        jsFrame.srcdoc =
+          "<!DOCTYPE html><html><body><script>" +
+          "console.log = function(){ parent.postMessage({t:'log', m: Array.prototype.join.call(arguments, ' ')}, '*'); };" +
+          "try {\n" + safe + "\n} catch (e) { parent.postMessage({t:'err', m: String(e)}, '*'); }" +
+          "parent.postMessage({t:'done'}, '*');" +
+          "<\/script></body></html>";
+        return;
+      }
+
+      // Python
+      if (lang === "Python") {
+        ensurePyFrame();
+        if (pyReady) pyFrame.contentWindow.postMessage({ t: "run", code: code }, "*");
+        else pyQueue.push(code);
+        return;
+      }
+
+      pre.textContent = "暂不支持运行这种语言（支持 JavaScript / Python / HTML）";
+    }
+
+    // ===== 读取列表 =====
     async function loadSnippets() {
       const box = document.getElementById("snippet-list");
       const res = await fetch(SUPABASE_URL + "/rest/v1/snippets?select=*&order=created_at.desc&limit=30", { headers: headers });
@@ -137,7 +205,8 @@
         const btnRun = document.createElement("button");
         btnRun.textContent = "▶ 运行";
         btnRun.style.marginLeft = "8px";
-        const out = document.createElement("pre");
+
+        const out = document.createElement("div");
         out.className = "out";
         btnRun.addEventListener("click", function () { runCode(item.code, item.lang, out); });
 
@@ -166,7 +235,7 @@
       });
     }
 
-    // ---------- 发布 ----------
+    // ===== 发布 =====
     document.getElementById("publish").addEventListener("click", async function () {
       const author = document.getElementById("author").value.trim();
       const lang = document.getElementById("lang").value;
@@ -190,6 +259,7 @@
       }
     });
 
+    // 编辑区自己的「运行」
     document.getElementById("run-btn").addEventListener("click", function () {
       runCode(document.getElementById("code-input").value, document.getElementById("lang").value, document.getElementById("run-out"));
     });
