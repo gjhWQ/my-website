@@ -78,6 +78,13 @@
       const content = document.getElementById("msg-content").value.trim();
       const tip = document.getElementById("msg-tip");
       if (!name || !content) return;
+      if (!localStorage.getItem("sb_token")) {
+        tip.textContent = "请先登录再留言，正在跳转…";
+        setTimeout(function () {
+          location.href = "login.html?next=" + encodeURIComponent(location.pathname);
+        }, 800);
+        return;
+      }
       const res = await fetch(SUPABASE_URL + "/rest/v1/messages", {
         method: "POST",
         headers: headers,
@@ -87,6 +94,8 @@
         tip.textContent = "留言成功 ✅";
         document.getElementById("msg-content").value = "";
         loadMessages();
+      } else if (res.status === 401 || res.status === 403) {
+        tip.textContent = "登录已过期，请重新登录";
       } else {
         tip.textContent = "出错了，稍后再试（" + res.status + "）";
       }
