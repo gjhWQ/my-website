@@ -1,1 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理员后台 - 高涛</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="guard.js"></script>
+  <style>
+    .adm-row { padding:8px 0; border-bottom:1px solid #eee; }
+    .adm-meta { font-size:13px; color:#888; }
+    .adm-content { margin:4px 0; white-space:pre-wrap; }
+    .tag { background:#e07a5f; color:#fff; font-size:12px; padding:1px 8px; border-radius:999px; margin-left:6px; }
+  </style>
+</head>
+<body>
+  <div class="page">
 
+    <nav>
+      <a href="index.html">首页</a>
+      <a href="doing.html">我在做的事</a>
+      <a href="skills.html">我的技能</a>
+      <a href="album.html">社区</a>
+      <a href="message.html">给我留言</a>
+      <a href="code.html">代码在线编写</a>
+    </nav>
+
+    <section>
+      <h2>🛡️ 管理员后台</h2>
+      <p id="who" class="adm-meta"></p>
+      <p class="adm-meta">「下架」后普通用户看不到这条；某人被下架满 3 条 → 他的账号会被禁止访问。</p>
+    </section>
+
+    <section><h2>留言</h2><div id="list-messages">加载中…</div></section>
+    <section><h2>家园发言</h2><div id="list-posts">加载中…</div></section>
+    <section><h2>代码</h2><div id="list-snippets">加载中…</div></section>
+    <section><h2>图片 / 视频</h2><div id="list-media">加载中…</div></section>
+
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://vzeebsqsvomvjcmbgiwq.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_SOd2PBNLqWHZ-5RCUd8Lbw_i9Ac2ZYT";
+
+    const headers = { "apikey": SUPABASE_KEY, "Content-Type": "application/json" };
+    if (localStorage.getItem("sb_token")) headers["Authorization"] = "Bearer " + localStorage.getItem("sb_token");
+
+    function fmt(t) { return new Date(t).toLocaleString(); }
+
+    async function init() {
+      if (!(await window.sbIsAdmin())) {
+        document.body.innerHTML = '<div class="page"><section><h2>⛔ 无权访问</h2><p>只有管理员才能打开这个页面。</p></section></div>';
+        return;
+      }
+      document.getElementById("who").textContent = "管理员：" + (localStorage.getItem("sb_email") || "");
+
+      await render("messages", "list-messages", "name", "content");
+      await render("posts", "list-posts", "author", "content");
+      await render("snippets", "list-snippets", "author", "code");
+      await render("media", "list-media", "author", "title");
+    }
+
+    async function render(table, boxId, nameField, contentField) {
+      var box = document.getElementById(boxId);
+      var res = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?select=*&order=created_at.desc&limit=200", { headers: headers });
+      var list = await res.json();
+      box.innerHTML = "";
+      if (!Array.isArray(list) || !list.length) { box.textContent = "没有内容"; return; }
+
+      list.forEach(function (item) {
+        var row = document.createElement("div");
+        row.className = "adm-row";
+
+        var meta = document.createElement("div");
+        meta.className = "adm-meta";
+        meta.textContent = "ID " + item.id + " · " + (item[nameField] || "") + " · " + fmt(item.created_at);
+        if (item.hidden) {
+          var tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = "已下架";
+          meta.appendChild(tag);
+        }
+        row.appendChild(meta);
+
+        var content = document.createElement("div");
+        content.className = "adm-content";
+        content.textContent = String(item[contentField] || "").slice(0, 300);
+        row.appendChild(content);
+
+        var btnHide = document.createElement("button");
+        btnHide.textContent = item.hidden ? "恢复显示" : "下架";
+        btnHide.onclick = async function () {
+          if (!confirm(item.hidden ? "恢复显示？" : "下架这条？")) return;
+          await fetch(SUPABASE_URL + "/rest/v1/" + table + "?id=eq." + item.id, {
+            method: "PATCH",
+            headers: headers,
+            body: JSON.stringify({ hidden: !item.hidden })
+          });
+          render(table, boxId, nameField, contentField);
+        };
+        row.appendChild(btnHide);
+
+        var btnDel = document.createElement("button");
+        btnDel.style.marginLeft = "8px";
+        btnDel.textContent = "彻底删除";
+        btnDel.onclick = async function () {
+          if (!confirm("彻底删除？不可恢复")) return;
+          await fetch(SUPABASE_URL + "/rest/v1/" + table + "?id=eq." + item.id, { method: "DELETE", headers: headers });
+          render(table, boxId, nameField, contentField);
+        };
+        row.appendChild(btnDel);
+
+        box.appendChild(row);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
