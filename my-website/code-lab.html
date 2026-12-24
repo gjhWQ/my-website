@@ -23,6 +23,7 @@
       font-size: 13px; overflow-x: auto; white-space: pre-wrap; margin: 0;
     }
     .out iframe { width: 100%; height: 240px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+    #search { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1px solid #ddd; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -39,7 +40,7 @@
 
     <section>
       <h2>在线代码本（所有人都能写）</h2>
-      <p>写下你的代码，点「发布」后所有人都能看到、复制；点「▶ 运行」直接看结果。<br>可运行：JavaScript、Python、HTML。</p>
+      <p>写下你的代码，点「发布」后所有人都能看到、复制、点赞；点「▶ 运行」直接看结果。<br>可运行：JavaScript、Python、HTML。</p>
       <p><input id="author" type="text" placeholder="你的昵称" maxlength="20"></p>
       <p>
         <select id="lang" style="padding:8px 12px;border-radius:10px;border:1px solid #ddd;font-size:15px;">
@@ -60,6 +61,7 @@
 
     <section>
       <h2>大家写的代码</h2>
+      <p><input id="search" type="text" placeholder="🔍 搜代码 / 作者 / 语言…"></p>
       <div id="snippet-list">加载中…</div>
     </section>
 
@@ -73,7 +75,7 @@
     const __tok = localStorage.getItem("sb_token");
     if (__tok) headers["Authorization"] = "Bearer " + __tok;
 
-    // ===== JavaScript 运行器：一个隐藏的沙箱 iframe =====
+    // ===== 运行器：JavaScript（隐藏沙箱 iframe）=====
     var jsFrame = document.createElement("iframe");
     jsFrame.setAttribute("sandbox", "allow-scripts");
     jsFrame.style.cssText = "width:0;height:0;border:0;";
@@ -81,7 +83,7 @@
 
     var currentPre = null;
 
-    // ===== Python 运行器：沙箱 iframe + Pyodide（第一次用才加载）=====
+    // ===== 运行器：Python（沙箱 iframe + Pyodide，首次才加载）=====
     var pyFrame = null;
     var pyReady = false;
     var pyQueue = [];
@@ -115,7 +117,6 @@
       document.body.appendChild(pyFrame);
     }
 
-    // ===== 接住沙箱里回来的消息 =====
     window.addEventListener("message", function (e) {
       var d = e.data;
       if (!d || !d.t) return;
@@ -131,12 +132,10 @@
       else if (d.t === "err") currentPre.textContent += "❌ " + d.m + "\n";
     });
 
-    // ===== 统一入口：runCode(代码, 语言, 输出容器) =====
     function runCode(code, lang, box) {
       box.style.display = "block";
       box.innerHTML = "";
 
-      // HTML：直接在沙箱 iframe 里渲染预览
       if (lang === "HTML") {
         var f = document.createElement("iframe");
         f.setAttribute("sandbox", "allow-scripts");
@@ -149,7 +148,6 @@
       box.appendChild(pre);
       currentPre = pre;
 
-      // JavaScript
       if (lang === "JavaScript") {
         var safe = code.replace(/<\/script/gi, "<\\/script");
         jsFrame.srcdoc =
@@ -161,7 +159,6 @@
         return;
       }
 
-      // Python
       if (lang === "Python") {
         ensurePyFrame();
         if (pyReady) pyFrame.contentWindow.postMessage({ t: "run", code: code }, "*");
@@ -172,13 +169,32 @@
       pre.textContent = "暂不支持运行这种语言（支持 JavaScript / Python / HTML）";
     }
 
-    // ===== 读取列表 =====
+    // ===== 列表 + 点赞 + 搜索 =====
+    var allSnippets = [];
+    var allLikes = [];
+
     async function loadSnippets() {
+      const res = await fetch(SUPABASE_URL + "/rest/v1/snippets?select=*&order=created_at.desc&limit=60", { headers: headers });
+      allSnippets = await res.json();
+      const lk = await fetch(SUPABASE_URL + "/rest/v1/reacts?select=*&kind=eq.snippet&type=eq.like", { headers: headers });
+      allLikes = await lk.json();
+      renderSnippets();
+    }
+
+    function renderSnippets() {
       const box = document.getElementById("snippet-list");
-      const res = await fetch(SUPABASE_URL + "/rest/v1/snippets?select=*&order=created_at.desc&limit=30", { headers: headers });
-      const list = await res.json();
+      const kw = (document.getElementById("search").value || "").trim().toLowerCase();
+      const list = (allSnippets || []).filter(function (it) {
+        if (!kw) return true;
+        return (it.code || "").toLowerCase().indexOf(kw) !== -1 ||
+               (it.author || "").toLowerCase().indexOf(kw) !== -1 ||
+               (it.lang || "").toLowerCase().indexOf(kw) !== -1;
+      });
+
       box.innerHTML = "";
-      if (!Array.isArray(list) || !list.length) { box.textContent = "还没有人发布代码，来当第一个吧～"; return; }
+      if (!list.length) { box.textContent = kw ? "没搜到相关代码～" : "还没有人发布代码，来当第一个吧～"; return; }
+
+      const me = window.sbUserId();
 
       list.forEach(function (item) {
         const card = document.createElement("div");
@@ -210,12 +226,36 @@
         out.className = "out";
         btnRun.addEventListener("click", function () { runCode(item.code, item.lang, out); });
 
+        // ❤️ 点赞
+        const cnt = (allLikes || []).filter(function (l) { return l.ref_id === item.id; }).length;
+        const liked = (allLikes || []).some(function (l) { return l.ref_id === item.id && l.user_id === me; });
+
+        const btnLike = document.createElement("button");
+        btnLike.textContent = (liked ? "❤️ " : "🤍 ") + cnt;
+        btnLike.style.marginLeft = "8px";
+        btnLike.addEventListener("click", async function () {
+          if (liked) {
+            await fetch(SUPABASE_URL + "/rest/v1/reacts?user_id=eq." + me + "&kind=eq.snippet&ref_id=eq." + item.id + "&type=eq.like", {
+              method: "DELETE",
+              headers: headers
+            });
+          } else {
+            await fetch(SUPABASE_URL + "/rest/v1/reacts", {
+              method: "POST",
+              headers: headers,
+              body: JSON.stringify({ kind: "snippet", ref_id: item.id, type: "like" })
+            });
+          }
+          loadSnippets();
+        });
+
         card.appendChild(meta);
         card.appendChild(pre);
         card.appendChild(btnCopy);
         card.appendChild(btnRun);
+        card.appendChild(btnLike);
 
-        if (window.sbUserId && window.sbUserId() && item.user_id === window.sbUserId()) {
+        if (me && item.user_id === me) {
           const btnDel = document.createElement("button");
           btnDel.textContent = "删除";
           btnDel.style.marginLeft = "8px";
@@ -234,6 +274,8 @@
         box.appendChild(card);
       });
     }
+
+    document.getElementById("search").addEventListener("input", renderSnippets);
 
     // ===== 发布 =====
     document.getElementById("publish").addEventListener("click", async function () {
@@ -259,7 +301,6 @@
       }
     });
 
-    // 编辑区自己的「运行」
     document.getElementById("run-btn").addEventListener("click", function () {
       runCode(document.getElementById("code-input").value, document.getElementById("lang").value, document.getElementById("run-out"));
     });
